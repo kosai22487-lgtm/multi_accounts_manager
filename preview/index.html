@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi Platform Manager</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app">
+        <!-- LEFT PANEL -->
+        <div class="left-panel">
+            <h2>Accounts</h2>
+            <button class="btn btn-primary" onclick="openAddDialog()">+ Add Account</button>
+            <div class="account-list" id="accountList"></div>
+            <button class="btn btn-danger" onclick="deleteSelected()">Delete Selected</button>
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="right-panel" id="rightPanel">
+            <div class="placeholder" id="placeholder">
+                Select an account from the left to open
+            </div>
+            
+            <!-- Telegram Demo -->
+            <div class="web-view hidden" id="tgView">
+                <div class="web-header">
+                    <span class="badge badge-tg">TELEGRAM</span>
+                    <span id="tgAccountName">T1</span>
+                </div>
+                <div class="web-body">
+                    <div class="web-sidebar">
+                        <div class="chat-item active">
+                            <div class="avatar">A</div>
+                            <div>
+                                <div class="chat-name">Alice</div>
+                                <div class="chat-msg">Hello!</div>
+                            </div>
+                        </div>
+                        <div class="chat-item">
+                            <div class="avatar">B</div>
+                            <div>
+                                <div class="chat-name">Bob</div>
+                                <div class="chat-msg">Hey there</div>
+                            </div>
+                        </div>
+                        <div class="chat-item">
+                            <div class="avatar">C</div>
+                            <div>
+                                <div class="chat-name">Charlie</div>
+                                <div class="chat-msg">How are you?</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="web-chat">
+                        <div class="chat-message">
+                            <div class="bubble received">Hi!</div>
+                        </div>
+                        <div class="chat-message">
+                            <div class="bubble sent">Hello!</div>
+                        </div>
+                        <div class="chat-message">
+                            <div class="bubble received">How are you?</div>
+                        </div>
+                        <div class="chat-input">
+                            <input type="text" placeholder="Type a message..." disabled>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- WhatsApp Demo -->
+            <div class="web-view hidden" id="waView">
+                <div class="web-header">
+                    <span class="badge badge-wa">WHATSAPP</span>
+                    <span id="waAccountName">W1</span>
+                </div>
+                <div class="web-body">
+                    <div class="web-sidebar">
+                        <div class="chat-item active">
+                            <div class="avatar">D</div>
+                            <div>
+                                <div class="chat-name">David</div>
+                                <div class="chat-msg">Good morning</div>
+                            </div>
+                        </div>
+                        <div class="chat-item">
+                            <div class="avatar">E</div>
+                            <div>
+                                <div class="chat-name">Emma</div>
+                                <div class="chat-msg">See you soon</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="web-chat">
+                        <div class="chat-message">
+                            <div class="bubble received">Good morning</div>
+                        </div>
+                        <div class="chat-message">
+                            <div class="bubble sent">Hi!</div>
+                        </div>
+                        <div class="chat-input">
+                            <input type="text" placeholder="Type a message..." disabled>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Account Modal -->
+    <div class="modal" id="addModal">
+        <div class="modal-content">
+            <h3>Add Account</h3>
+            <label>Platform:</label>
+            <select id="platformSelect">
+                <option value="telegram">Telegram</option>
+                <option value="whatsapp">WhatsApp</option>
+            </select>
+            <label>Account Name:</label>
+            <input type="text" id="nameInput" placeholder="e.g., T1 or W1">
+            <label>Phone Number (Optional):</label>
+            <input type="text" id="phoneInput" placeholder="+95 9xxx xxx xxx">
+            <div class="modal-buttons">
+                <button class="btn" onclick="closeAddDialog()">Cancel</button>
+                <button class="btn btn-primary" onclick="addAccount()">Add</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
