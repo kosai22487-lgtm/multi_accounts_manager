@@ -1,8 +1,8 @@
 {
   "app_name": "Multi Platform Manager",
-  "version": "1.0.0",
-  "window_width": 1400,
-  "window_height": 850,
+  "version": "2.0.0",
+  "window_width": 1200,
+  "window_height": 750,
   "max_accounts": 30,
   "platforms": {
     "telegram": {
@@ -18,5 +18,11 @@
       "color": "#25D366"
     }
   },
-  "profiles_dir": "profiles"
+  "profiles_dir": "profiles",
+  "chrome_paths": {
+    "windows": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "windows_x86": "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "mac": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "linux": "/usr/bin/google-chrome"
+  }
 }

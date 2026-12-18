@@ -5,14 +5,13 @@ import shutil
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QListWidgetItem, QPushButton, QLabel, QLineEdit,
-    QDialog, QMessageBox, QComboBox, QFileDialog, QInputDialog, QMenu
+    QDialog, QMessageBox, QComboBox, QFileDialog
 )
-from PyQt6.QtCore import Qt, QUrl, QTimer
-from PyQt6.QtGui import QColor, QAction
-from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineProxyConfig
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QColor
 
 from account_manager import AccountManager
+from browser_manager import BrowserManager
 
 
 class AddAccountDialog(QDialog):
@@ -25,7 +24,7 @@ class AddAccountDialog(QDialog):
 
     def _setup_ui(self):
         self.setWindowTitle("Add Account")
-        self.setFixedSize(420, 380)
+        self.setFixedSize(420, 420)
         self.setStyleSheet("""
             QDialog { background-color: #0f172a; }
             QLabel { color: #e2e8f0; font-size: 12px; }
@@ -49,7 +48,7 @@ class AddAccountDialog(QDialog):
         """)
 
         layout = QVBoxLayout()
-        layout.setSpacing(8)
+        layout.setSpacing(10)
 
         layout.addWidget(QLabel("Platform:"))
         self.platform_combo = QComboBox()
@@ -62,22 +61,22 @@ class AddAccountDialog(QDialog):
         self.name_input.setPlaceholderText("e.g., T1 or W1")
         layout.addWidget(self.name_input)
 
-        layout.addWidget(QLabel("Phone Number (Optional):"))
+        layout.addWidget(QLabel("Phone Number:"))
         self.phone_input = QLineEdit()
-        self.phone_input.setPlaceholderText("e.g., +95 9xxx xxx xxx")
+        self.phone_input.setPlaceholderText("+95 9xxx xxx xxx")
         layout.addWidget(self.phone_input)
-
-        layout.addWidget(QLabel("Group (Optional):"))
-        self.group_combo = QComboBox()
-        self.group_combo.addItem("No Group", None)
-        for g in self.groups:
-            self.group_combo.addItem(g['name'], g['id'])
-        layout.addWidget(self.group_combo)
 
         layout.addWidget(QLabel("Proxy (Optional):"))
         self.proxy_input = QLineEdit()
-        self.proxy_input.setPlaceholderText("e.g., http://user:pass@ip:port")
+        self.proxy_input.setPlaceholderText("http://user:pass@ip:port")
         layout.addWidget(self.proxy_input)
+
+        layout.addWidget(QLabel("Group (Optional):"))
+        self.group_combo = QComboBox()
+        self.group_combo.addItem("None", None)
+        for g in self.groups:
+            self.group_combo.addItem(g['name'], g['id'])
+        layout.addWidget(self.group_combo)
 
         btn_layout = QHBoxLayout()
         cancel_btn = QPushButton("Cancel")
@@ -96,14 +95,14 @@ class AddAccountDialog(QDialog):
     def _on_ok(self):
         name = self.name_input.text().strip()
         if not name:
-            QMessageBox.warning(self, "Error", "Account name is required!")
+            QMessageBox.warning(self, "Error", "Account name required!")
             return
         self.result_data = {
             "name": name,
             "phone": self.phone_input.text().strip(),
             "platform": self.platform_combo.currentData(),
-            "group_id": self.group_combo.currentData(),
-            "proxy": self.proxy_input.text().strip()
+            "proxy": self.proxy_input.text().strip(),
+            "group_id": self.group_combo.currentData()
         }
         self.accept()
 
@@ -113,14 +112,16 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.config = self._load_config()
         self.account_manager = AccountManager()
-        self.profiles = {}
-        self.views = {}
+        self.browser_manager = BrowserManager()
         self.current_account_id = None
-        self.current_filter_group = None
-        self.retry_timers = {}
         
         self._setup_ui()
         self._refresh_account_list()
+        
+        # Timer to update status
+        self.timer = QTimer()
+        self.timer.timeout.connect(self._update_status)
+        self.timer.start(2000)
 
     def _load_config(self):
         try:
@@ -142,7 +143,7 @@ class MainWindow(QMainWindow):
 
         # ===== LEFT PANEL =====
         left_panel = QWidget()
-        left_panel.setFixedWidth(240)
+        left_panel.setFixedWidth(280)
         left_panel.setStyleSheet("""
             QWidget {
                 background-color: #1e293b;
@@ -151,13 +152,12 @@ class MainWindow(QMainWindow):
         """)
         left_layout = QVBoxLayout(left_panel)
         left_layout.setContentsMargins(10, 10, 10, 10)
-        left_layout.setSpacing(6)
+        left_layout.setSpacing(8)
 
         title = QLabel("Accounts")
         title.setStyleSheet("color: #14b8a6; font-size: 15px; font-weight: bold;")
         left_layout.addWidget(title)
 
-        # Add button
         add_btn = QPushButton("+ Add Account")
         add_btn.setStyleSheet("""
             QPushButton {
@@ -174,27 +174,24 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(add_btn)
 
         # Group filter
-        filter_layout = QHBoxLayout()
-        filter_label = QLabel("Filter:")
-        filter_label.setStyleSheet("color: #94a3b8; font-size: 11px;")
-        filter_layout.addWidget(filter_label)
-        
-        self.filter_combo = QComboBox()
-        self.filter_combo.setStyleSheet("""
+        group_label = QLabel("Filter by Group:")
+        group_label.setStyleSheet("color: #94a3b8; font-size: 10px;")
+        left_layout.addWidget(group_label)
+
+        self.group_filter = QComboBox()
+        self.group_filter.setStyleSheet("""
             QComboBox {
                 background-color: #0f172a;
                 color: #e2e8f0;
                 border: 1px solid #334155;
                 border-radius: 6px;
-                padding: 4px;
+                padding: 6px;
                 font-size: 11px;
             }
         """)
-        self.filter_combo.currentIndexChanged.connect(self._on_filter_changed)
-        filter_layout.addWidget(self.filter_combo)
-        left_layout.addLayout(filter_layout)
+        self.group_filter.currentIndexChanged.connect(self._refresh_account_list)
+        left_layout.addWidget(self.group_filter)
 
-        # Account list
         self.account_list = QListWidget()
         self.account_list.setStyleSheet("""
             QListWidget {
@@ -204,7 +201,7 @@ class MainWindow(QMainWindow):
                 padding: 4px;
             }
             QListWidget::item {
-                padding: 8px;
+                padding: 10px;
                 border-radius: 4px;
                 margin: 2px;
                 color: #e2e8f0;
@@ -220,10 +217,7 @@ class MainWindow(QMainWindow):
         self.account_list.itemClicked.connect(self._on_account_clicked)
         left_layout.addWidget(self.account_list)
 
-        # Bottom buttons
-        btn_row = QHBoxLayout()
-        
-        del_btn = QPushButton("Delete")
+        del_btn = QPushButton("Delete Selected")
         del_btn.setStyleSheet("""
             QPushButton {
                 background-color: #dc2626;
@@ -236,102 +230,136 @@ class MainWindow(QMainWindow):
             QPushButton:hover { background-color: #b91c1c; }
         """)
         del_btn.clicked.connect(self._delete_account)
-        btn_row.addWidget(del_btn)
+        left_layout.addWidget(del_btn)
 
-        self.menu_btn = QPushButton("⋮")
-        self.menu_btn.setFixedWidth(32)
-        self.menu_btn.setStyleSheet("""
+        # Close all button
+        close_all_btn = QPushButton("Close All Chrome")
+        close_all_btn.setStyleSheet("""
             QPushButton {
-                background-color: #475569;
+                background-color: #dc2626;
                 color: white;
                 border-radius: 6px;
                 padding: 8px;
-                font-size: 14px;
+                font-size: 11px;
                 font-weight: bold;
             }
-            QPushButton:hover { background-color: #64748b; }
+            QPushButton:hover { background-color: #b91c1c; }
         """)
-        self.menu_btn.clicked.connect(self._show_menu)
-        btn_row.addWidget(self.menu_btn)
-        
-        left_layout.addLayout(btn_row)
+        close_all_btn.clicked.connect(self._close_all)
+        left_layout.addWidget(close_all_btn)
 
         main_layout.addWidget(left_panel)
 
         # ===== RIGHT PANEL =====
         right_panel = QWidget()
+        right_panel.setStyleSheet("background-color: #0f172a;")
         right_layout = QVBoxLayout(right_panel)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setContentsMargins(40, 40, 40, 40)
+        right_layout.setSpacing(20)
 
-        self.placeholder = QLabel("Select an account from the left to open")
-        self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.placeholder.setStyleSheet("""
-            color: #64748b;
-            font-size: 14px;
-            background-color: #0f172a;
-            padding: 40px;
+        # Title
+        self.info_title = QLabel("Chrome Launcher Mode")
+        self.info_title.setStyleSheet("color: #14b8a6; font-size: 24px; font-weight: bold;")
+        self.info_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        right_layout.addWidget(self.info_title)
+
+        # Description
+        self.info_desc = QLabel(
+            "Select an account from the left list to open in Chrome.\n\n"
+            "Each account opens in a SEPARATE Chrome window\n"
+            "with its own profile and proxy.\n\n"
+            "You can open up to 30 accounts simultaneously."
+        )
+        self.info_desc.setStyleSheet("color: #94a3b8; font-size: 14px;")
+        self.info_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        right_layout.addWidget(self.info_desc)
+
+        # Current account info
+        self.current_info = QLabel("")
+        self.current_info.setStyleSheet("""
+            color: #14b8a6;
+            font-size: 16px;
+            font-weight: bold;
+            padding: 20px;
+            background-color: #1e293b;
+            border-radius: 10px;
+            border: 2px solid #334155;
         """)
-        right_layout.addWidget(self.placeholder)
+        self.current_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        right_layout.addWidget(self.current_info)
+
+        # Instructions
+        instructions = QLabel(
+            "HOW TO USE:\n\n"
+            "1. Click any account on the left\n"
+            "2. Chrome will open with that account's profile\n"
+            "3. Login to Telegram / WhatsApp once\n"
+            "4. Session will be saved in profile\n"
+            "5. Next time, just click the account again\n\n"
+            "Each Chrome window is independent:\n"
+            "  - Separate profile\n"
+            "  - Separate proxy (if set)\n"
+            "  - Separate cookies/session"
+        )
+        instructions.setStyleSheet("""
+            color: #64748b;
+            font-size: 12px;
+            padding: 20px;
+            background-color: #1e293b;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        """)
+        instructions.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        right_layout.addWidget(instructions)
+
+        right_layout.addStretch()
 
         main_layout.addWidget(right_panel)
-        self.right_layout = right_layout
 
-        # Update filter combo after UI setup
-        self._refresh_filter_combo()
+    def _get_platform_prefix(self, platform):
+        info = self.config.get('platforms', {}).get(platform, {})
+        return info.get('prefix', 'A')
 
-    def _refresh_filter_combo(self):
-        self.filter_combo.blockSignals(True)
-        current = self.filter_combo.currentData()
-        self.filter_combo.clear()
-        self.filter_combo.addItem("All Groups", None)
+    def _refresh_group_filter(self):
+        self.group_filter.blockSignals(True)
+        self.group_filter.clear()
+        self.group_filter.addItem("All Groups", None)
         for g in self.account_manager.get_groups():
-            self.filter_combo.addItem(g['name'], g['id'])
-        # Restore selection
-        if current is not None:
-            idx = self.filter_combo.findData(current)
-            if idx >= 0:
-                self.filter_combo.setCurrentIndex(idx)
-        self.filter_combo.blockSignals(False)
-
-    def _on_filter_changed(self, index):
-        self.current_filter_group = self.filter_combo.currentData()
-        self._refresh_account_list()
+            self.group_filter.addItem(g['name'], g['id'])
+        self.group_filter.blockSignals(False)
 
     def _refresh_account_list(self):
         self.account_list.clear()
-        accounts = self.account_manager.get_by_group(self.current_filter_group)
+        filter_group = self.group_filter.currentData()
         
+        accounts = self.account_manager.get_all()
         for acc in accounts:
+            if filter_group and acc.get('group_id') != filter_group:
+                continue
+            
             item = QListWidgetItem()
-            status = acc.get('status', 'offline')
-            
-            # Status indicator
-            if status == 'active':
-                dot = "🟢"
-            elif status == 'error':
-                dot = "🔴"
-            else:
-                dot = "⚪"
-            
-            # Group badge
-            group_name = ""
-            if acc.get('group_id'):
-                g = self.account_manager.get_group_by_id(acc['group_id'])
-                if g:
-                    group_name = f" [{g['name']}]"
-            
-            item.setText(f"{dot} {acc['name']}{group_name}")
+            is_running = self.browser_manager.is_running(acc['id'])
+            status_icon = "🟢" if is_running else "⚪"
+            text = f"{status_icon} {acc['name']}"
+            if acc.get('proxy'):
+                text += "  🔒"
+            item.setText(text)
             item.setData(Qt.ItemDataRole.UserRole, acc['id'])
-            
-            # Color based on status
-            if status == 'active':
-                item.setForeground(QColor('#10b981'))
-            elif status == 'error':
-                item.setForeground(QColor('#ef4444'))
-            else:
-                item.setForeground(QColor('#e2e8f0'))
-            
             self.account_list.addItem(item)
+
+    def _update_status(self):
+        # Refresh status indicators
+        for i in range(self.account_list.count()):
+            item = self.account_list.item(i)
+            account_id = item.data(Qt.ItemDataRole.UserRole)
+            acc = self.account_manager.get_by_id(account_id)
+            if acc:
+                is_running = self.browser_manager.is_running(account_id)
+                status_icon = "🟢" if is_running else "⚪"
+                text = f"{status_icon} {acc['name']}"
+                if acc.get('proxy'):
+                    text += "  🔒"
+                item.setText(text)
 
     def _on_account_clicked(self, item):
         account_id = item.data(Qt.ItemDataRole.UserRole)
@@ -342,73 +370,45 @@ class MainWindow(QMainWindow):
         if not account:
             return
         
-        self.placeholder.hide()
-        
-        # If view exists, show
-        if account_id in self.views:
-            for vid, view in self.views.items():
-                if vid != account_id:
-                    view.hide()
-            self.views[account_id].show()
-            self.current_account_id = account_id
-            # Reset retry
-            self.account_manager.reset_retry(account_id)
-            self._refresh_account_list()
-            return
-        
-        # Create new view with proxy
-        profile_name = account['profile_name']
-        
-        if profile_name not in self.profiles:
-            profile_path = os.path.join(self.config.get('profiles_dir', 'profiles'), profile_name)
-            os.makedirs(profile_path, exist_ok=True)
-            
-            profile = QWebEngineProfile(profile_name, self)
-            profile.setPersistentStoragePath(profile_path)
-            profile.setCachePath(os.path.join(profile_path, 'cache'))
-            profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
-            
-            profile.setHttpUserAgent(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            )
-            
-            self.profiles[profile_name] = profile
-        
-        profile = self.profiles[profile_name]
-        page = QWebEnginePage(profile, self)
-        view = QWebEngineView()
-        view.setPage(page)
-        
-        # Hide others
-        for vid, v in self.views.items():
-            if vid != account_id:
-                v.hide()
-        
-        self.right_layout.addWidget(view)
-        self.views[account_id] = view
-        
+        # Get platform URL
         platform_info = self.config.get('platforms', {}).get(account['platform'], {})
         url = platform_info.get('url', 'https://web.telegram.org/')
         
-        view.load(QUrl(url))
-        view.show()
+        # Launch Chrome
+        success = self.browser_manager.launch_chrome(
+            account_id=account_id,
+            profile_name=account['profile_name'],
+            url=url,
+            proxy=account.get('proxy') or None
+        )
         
-        self.current_account_id = account_id
-        
-        self.account_manager.update_account(account_id, status='active')
-        self.account_manager.reset_retry(account_id)
-        self._refresh_account_list()
+        if success:
+            self.account_manager.update_account(account_id, status='active')
+            self.current_account_id = account_id
+            
+            proxy_info = f"🔒 Proxy: {account['proxy'][:30]}..." if account.get('proxy') else "🌐 No Proxy"
+            
+            self.current_info.setText(
+                f"✓ Chrome launched for: {account['name']}\n"
+                f"Profile: {account['profile_name']}\n"
+                f"{proxy_info}\n\n"
+                f"Login in the Chrome window."
+            )
+            self._refresh_account_list()
+        else:
+            QMessageBox.warning(self, "Error", "Failed to launch Chrome!")
 
     def _add_account(self):
         if self.account_manager.count() >= self.config.get('max_accounts', 30):
             QMessageBox.warning(self, "Limit", "Maximum accounts reached!")
             return
         
-        dialog = AddAccountDialog(self.config, self.account_manager.get_groups(), self)
+        groups = self.account_manager.get_groups()
+        dialog = AddAccountDialog(self.config, groups, self)
+        
         if dialog.exec() == QDialog.DialogCode.Accepted:
             data = dialog.result_data
+            
             # Check limit before adding
             platform = data['platform']
             current_count = len([a for a in self.account_manager.get_all() if a['platform'] == platform])
@@ -459,10 +459,6 @@ class MainWindow(QMainWindow):
             )
             self._refresh_account_list()
 
-    def _get_platform_prefix(self, platform):
-        info = self.config.get('platforms', {}).get(platform, {})
-        return info.get('prefix', 'A')
-
     def _delete_account(self):
         item = self.account_list.currentItem()
         if not item:
@@ -481,114 +477,20 @@ class MainWindow(QMainWindow):
         )
         
         if reply == QMessageBox.StandardButton.Yes:
-            if account_id in self.views:
-                self.views[account_id].deleteLater()
-                del self.views[account_id]
-            
-            profile_path = os.path.join(self.config.get('profiles_dir', 'profiles'), account['profile_name'])
-            if os.path.exists(profile_path):
-                shutil.rmtree(profile_path)
-            
+            self.browser_manager.close_account(account_id)
+            self.browser_manager.delete_profile(account['profile_name'])
             self.account_manager.remove_account(account_id)
             self._refresh_account_list()
 
-    def _show_menu(self):
-        menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #1e293b;
-                color: #e2e8f0;
-                border: 1px solid #334155;
-                border-radius: 6px;
-                padding: 4px;
-            }
-            QMenu::item {
-                padding: 8px 20px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background-color: #14b8a6;
-            }
-        """)
-        
-        # Group actions
-        action_add_group = QAction("+ Add Group", self)
-        action_add_group.triggered.connect(self._add_group)
-        menu.addAction(action_add_group)
-        
-        action_manage_groups = QAction("Manage Groups", self)
-        action_manage_groups.triggered.connect(self._manage_groups)
-        menu.addAction(action_manage_groups)
-        
-        menu.addSeparator()
-        
-        # Backup/Restore
-        action_backup = QAction("Export Backup", self)
-        action_backup.triggered.connect(self._export_backup)
-        menu.addAction(action_backup)
-        
-        action_restore = QAction("Import Backup", self)
-        action_restore.triggered.connect(self._import_backup)
-        menu.addAction(action_restore)
-        
-        menu.exec(self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft()))
-
-    def _add_group(self):
-        name, ok = QInputDialog.getText(self, "Add Group", "Group Name:")
-        if ok and name.strip():
-            self.account_manager.add_group(name.strip())
-            self._refresh_filter_combo()
-
-    def _manage_groups(self):
-        groups = self.account_manager.get_groups()
-        if not groups:
-            QMessageBox.information(self, "Info", "No groups yet.")
-            return
-        
-        group_names = [f"{g['id']}: {g['name']}" for g in groups]
-        selected, ok = QInputDialog.getItem(
-            self, "Manage Groups", "Select group to delete:",
-            group_names, 0, False
+    def _close_all(self):
+        reply = QMessageBox.question(
+            self, "Close All",
+            "Close all Chrome windows?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
-        if ok:
-            group_id = int(selected.split(":")[0])
-            reply = QMessageBox.question(
-                self, "Confirm Delete",
-                f"Delete group '{selected}'?\nAccounts in this group will be unassigned.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            )
-            if reply == QMessageBox.StandardButton.Yes:
-                self.account_manager.remove_group(group_id)
-                self._refresh_filter_combo()
-                self._refresh_account_list()
-
-    def _export_backup(self):
-        filepath, _ = QFileDialog.getSaveFileName(
-            self, "Export Backup", "backup.json", "JSON Files (*.json)"
-        )
-        if filepath:
-            if self.account_manager.export_data(filepath):
-                QMessageBox.information(self, "Success", f"Backup exported to:\n{filepath}")
-            else:
-                QMessageBox.warning(self, "Error", "Failed to export backup.")
-
-    def _import_backup(self):
-        filepath, _ = QFileDialog.getOpenFileName(
-            self, "Import Backup", "", "JSON Files (*.json)"
-        )
-        if filepath:
-            reply = QMessageBox.question(
-                self, "Confirm Import",
-                "This will replace all current accounts and groups.\nContinue?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            )
-            if reply == QMessageBox.StandardButton.Yes:
-                if self.account_manager.import_data(filepath):
-                    self._refresh_filter_combo()
-                    self._refresh_account_list()
-                    QMessageBox.information(self, "Success", "Backup imported successfully.")
-                else:
-                    QMessageBox.warning(self, "Error", "Failed to import backup.")
+        if reply == QMessageBox.StandardButton.Yes:
+            self.browser_manager.close_all()
+            self._refresh_account_list()
 
 
 def main():
